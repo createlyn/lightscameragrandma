@@ -409,7 +409,10 @@
   .signed .thanks { display: block; animation: fadeUp .8s 2.1s both; }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-  footer { position: relative; z-index: 2; text-align: center; padding: 0 20px calc(40px + var(--safe-b)); font-size: .9rem; color: rgba(201,211,230,.5); font-style: italic; background: #060d1c; }
+  footer { position: relative; z-index: 2; text-align: center; padding: 0 20px calc(40px + var(--safe-b)); font-size: .9rem; color: rgba(201,211,230,.55); font-style: italic; background: #060d1c; display: grid; gap: 10px; justify-items: center; }
+  footer .secure { display: inline-flex; align-items: center; gap: 6px; font-style: normal; font-family: "Cinzel", serif; font-size: .66rem; letter-spacing: .2em; text-transform: uppercase; color: rgba(243,223,164,.8); }
+  footer .secure svg { width: 13px; height: 13px; }
+  footer .privacy { max-width: 420px; font-size: .85rem; line-height: 1.45; }
 
   /* Floating CTA */
   .float-cta {
@@ -607,7 +610,11 @@
   </section>
 </main>
 
-<footer>Made with love, and a little North Pole magic</footer>
+<footer>
+  <p class="secure"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Secure site · lightscameragrandma.com</p>
+  <p class="privacy">Your email is only used to send you news from Lights Camera Grandma. We never sell or share it. This site counts visits with Google Analytics.</p>
+  <p>Made with love, and a little North Pole magic</p>
+</footer>
 
 <a class="float-cta" id="floatCta" href="#waitlist">✦ Join the Nice List</a>
 <div class="toast" id="toast" role="status"></div>
@@ -626,6 +633,17 @@ const GOOGLE_FORM_ID = "1FAIpQLSfQRwNUEU9AAkJdC4KXaZlxy9YuShvptQqVh0MsweCfeM8sIw
 const ENTRY_NAME     = "entry.1782073503";
 const ENTRY_EMAIL    = "entry.1252407504";
 /* ============================================ */
+
+/* Google Analytics: paste your Measurement ID (looks like G-XXXXXXXXXX) */
+const GA_ID = "";
+function track(name, params) { try { if (window.gtag) gtag('event', name, params || {}); } catch (e) {} }
+if (GA_ID) {
+  const ga = document.createElement('script'); ga.async = true;
+  ga.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID; document.head.appendChild(ga);
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () { dataLayer.push(arguments); };
+  gtag('js', new Date()); gtag('config', GA_ID);
+}
 
 (() => {
   const $ = id => document.getElementById(id);
@@ -757,9 +775,10 @@ const ENTRY_EMAIL    = "entry.1252407504";
     const p = video.play();
     if (p) p.catch(() => screen.classList.add('needs-tap'));
   }
-  video.addEventListener('play', () => { if (revealed) { body.classList.add('theatre'); updateCta(); } });
+  let playLogged = false;
+  video.addEventListener('play', () => { if (revealed) { body.classList.add('theatre'); updateCta(); if (!playLogged) { playLogged = true; track('trailer_play'); } } });
   video.addEventListener('pause', () => { body.classList.remove('theatre'); updateCta(); });
-  video.addEventListener('ended', () => { body.classList.remove('theatre'); screen.classList.add('ended'); arpeggio([1046.5, 1318.5, 1568, 2093], .12, .06); updateCta(); });
+  video.addEventListener('ended', () => { track('trailer_complete'); body.classList.remove('theatre'); screen.classList.add('ended'); arpeggio([1046.5, 1318.5, 1568, 2093], .12, .06); updateCta(); });
   $('playBtn').addEventListener('click', playTrailer);
   $('replayBtn').addEventListener('click', () => { video.currentTime = 0; playTrailer(); });
   $('fsBtn').addEventListener('click', () => {
@@ -791,7 +810,7 @@ const ENTRY_EMAIL    = "entry.1252407504";
       video.muted = !soundOn;
       const p = video.play(); if (p) p.then(() => { video.pause(); video.currentTime = 0; }).catch(() => {});
     }
-    crack(); haptic([12, 40, 22]);
+    crack(); haptic([12, 40, 22]); track('letter_opened');
     const r = shatter();
     burst(r.left + r.width / 2, r.top + r.height / 2, 54);
     body.classList.add('broken');
@@ -812,12 +831,27 @@ const ENTRY_EMAIL    = "entry.1252407504";
   /* ---------- Share ---------- */
   const toastEl = $('toast'); let toastT;
   function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2200); }
-  document.querySelectorAll('[data-share]').forEach(b => b.addEventListener('click', async () => {
-    const data = { title: 'Special Delivery from the North Pole', text: 'A letter just arrived from the North Pole. Break the seal ✨', url: location.href.split('#')[0] };
+  const SITE_URL = 'https://lightscameragrandma.com/';
+  function legacyCopy(text) {
     try {
-      if (navigator.share) await navigator.share(data);
-      else { await navigator.clipboard.writeText(data.url); toast('Link copied. Send it to someone nice.'); }
-    } catch (e) {}
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:absolute;left:-9999px;top:0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy'); ta.remove(); return ok;
+    } catch (e) { return false; }
+  }
+  async function copyLink(url) {
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(url); return true; } } catch (e) {}
+    return legacyCopy(url);
+  }
+  document.querySelectorAll('[data-share]').forEach(b => b.addEventListener('click', async () => {
+    const data = { title: 'Special Delivery from the North Pole', text: 'A letter just arrived from the North Pole. Break the seal ✨', url: SITE_URL };
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+      try { await navigator.share(data); track('share', { method: 'share_sheet' }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    if (await copyLink(SITE_URL)) { toast('Link copied. Send it to someone nice.'); track('share', { method: 'copy_link' }); }
+    else toast('Share this link: lightscameragrandma.com');
   }));
 
   /* ---------- Floating Nice List button ---------- */
@@ -842,7 +876,7 @@ const ENTRY_EMAIL    = "entry.1252407504";
     if (GOOGLE_FORM_ID.startsWith('PASTE')) console.warn('Nice List: Google Form not connected yet. See SETTINGS at the top of the script.');
     else { try { await fetch(`https://docs.google.com/forms/d/e/${GOOGLE_FORM_ID}/formResponse`, { method: 'POST', mode: 'no-cors', body: data }); } catch (err) { console.warn(err); } }
     $('signedName').textContent = name ? (/family$/i.test(name) ? name : `The ${name} Family`) : 'Your Family';
-    signed = true; form.classList.add('signed'); updateCta();
+    signed = true; form.classList.add('signed'); updateCta(); track('sign_up', { method: 'nice_list' });
     audio(); arpeggio([1568, 2093, 2637, 3136], .1, .06); haptic([10, 30, 10]);
     setTimeout(() => {
       const r = form.getBoundingClientRect();
